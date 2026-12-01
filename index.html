@@ -864,6 +864,9 @@
                 ${thirds.slice(0, 6).map(t => thirdPill(t, true)).join('')}
               </div>
             ` : ''}
+            ${d['核心元素'] ? `
+              <div class="mt-2 text-[11px] leading-relaxed text-slate-600 bg-slate-50/80 border-l-2 border-indigo-300 rounded-r-md px-2 py-1.5" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden" title="${escapeHtml(d['核心元素'])}">${escapeHtml(d['核心元素'])}</div>
+            ` : ''}
             ${metrics.length ? `
             <div class="mt-2.5 grid gap-1.5 border-t border-slate-100 pt-2" style="grid-template-columns:repeat(${metrics.length},minmax(0,1fr))">
               ${metrics.map(([l, v, cls]) => `
