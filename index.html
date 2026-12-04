@@ -9,7 +9,10 @@
   <title>短剧竞品调研与走向面板（全库结构动态计算版）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>window.Chart || document.write('<script src="https://unpkg.com/chart.js@4.4.1/dist/chart.umd.min.js"><\/script>');</script>
+  <script>window.Chart || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>');</script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script>window.XLSX || document.write('<script src="https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"><\/script>');</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -701,6 +704,14 @@
     }
 
     function renderCharts(stats) {
+      if (typeof Chart === 'undefined') {
+        ['secondaryTagChart', 'channelChart', 'appChart'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el && el.parentElement) el.parentElement.innerHTML =
+            '<div class="p-6 text-center text-xs text-slate-500">图表组件加载失败，请检查网络后刷新重试</div>';
+        });
+        return;
+      }
       Object.values(charts).forEach(ch => ch && ch.destroy());
 
       const secTop = stats.secSorted.slice(0, 12);
@@ -2083,8 +2094,12 @@ let rankState = { mode: 'day', date: null, age: 'ALL', q: '', app: 'ALL', channe
       });
     });
 
-    loadData();
-    renderOverview();
+    try {
+      loadData();
+    } catch (e) { records = EMBEDDED_DATA.map((d, idx) => ({ ...d, id: d.id || idx + 1 })); }
+    try {
+      renderOverview();
+    } catch (e) { console.error('总览渲染异常:', e); }
   </script>
 </body>
 </html>
