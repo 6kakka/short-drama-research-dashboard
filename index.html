@@ -275,10 +275,14 @@
           <option value="show">展现最高</option>
         </select>
         <button id="clearFiltersBtn" class="px-3 py-2 text-xs font-medium rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700">清空筛选</button>
+        <div id="explorerStat" class="w-full text-xs text-slate-500 pt-2 mt-0.5 border-t border-slate-100 flex flex-wrap items-center gap-x-4 gap-y-1"></div>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div id="dramaList" class="lg:col-span-5 space-y-3 max-h-[75vh] overflow-y-auto pr-1"></div>
+        <div id="dramaListWrap" class="lg:col-span-5 space-y-3">
+          <div id="dramaListCount" class="text-xs font-medium text-slate-600 px-1"></div>
+          <div id="dramaList" class="space-y-3 max-h-[75vh] overflow-y-auto pr-1"></div>
+        </div>
         <div id="dramaDetail" class="lg:col-span-7 card-surface p-5 sm:p-6 self-start"></div>
       </div>
     </section>
@@ -886,6 +890,28 @@
       renderCharts(stats);
     }
 
+    // 统一过滤判定：override 可覆盖某个维度的取值（用于计算该选项的 facet 数量）
+    function matchRecord(r, override) {
+      const f = override || {};
+      const g = k => (k in f) ? f[k] : filters[k];
+      if (g('channel') !== 'ALL' && (r['频道'] || '').trim() !== g('channel')) return false;
+      if (g('primary') !== 'ALL' && (r['一级标签'] || '').trim() !== g('primary')) return false;
+      if (g('secondary') !== 'ALL' && !parseSecondaryTags(r['二级标签']).includes(g('secondary'))) return false;
+      if (g('third') !== 'ALL' && !parseSecondaryTags(r['三级标签']).includes(g('third'))) return false;
+      if (g('app') !== 'ALL' && (r['APP名称'] || '').trim() !== g('app')) return false;
+      if (g('launch') !== 'ALL' && !(r['上架日期'] || '').trim().startsWith(g('launch'))) return false;
+      const q = String(g('search') ?? '').trim().toLowerCase();
+      if (q) {
+        const hay = [
+          r['短剧剧名'], r['一级标签'], r['二级标签'], r['三级标签'], r['核心设定'],
+          r['可复用的选题价值'], r['差异化亮点'], r['APP名称'],
+          r['核心元素'], r['官方内容标签']
+        ].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    }
+
     function populateFilterSelects() {
       const channels = [...new Set(records.map(r => (r['频道'] || '').trim()).filter(Boolean))];
       const apps = [...new Set(records.map(r => (r['APP名称'] || '').trim()).filter(Boolean))];
@@ -914,42 +940,51 @@
       filters.app = apps.includes(filters.app) ? filters.app : 'ALL';
       filters.launch = launchMonths.includes(filters.launch) ? filters.launch : 'ALL';
 
-      const setOptions = (id, items, label, cur) => {
+      // facet 计数：固定其它维度为当前值，仅把某项设为候选值时的命中部数
+      const facet = (dim, value) => records.filter(r => matchRecord(r, { [dim]: value })).length;
+
+      const setOptions = (id, items, label, cur, dim) => {
         const el = document.getElementById(id);
-        el.innerHTML = `<option value="ALL">${label}</option>` +
-          items.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
+        const allN = facet(dim, 'ALL');
+        el.innerHTML = `<option value="ALL">${label}（${allN}）</option>` +
+          items.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}（${facet(dim, v)}）</option>`).join('');
         el.value = cur;
       };
 
-      setOptions('channelFilter', channels, '全部频道', filters.channel);
-      setOptions('primaryFilter', primaries, '全部一级标签', filters.primary);
-      setOptions('secondaryFilter', secondaries, '全部二级标签', filters.secondary);
-      setOptions('thirdFilter', thirds, '全部三级标签', filters.third);
-      setOptions('appFilter', apps, '全部竞品 APP', filters.app);
-      setOptions('launchFilter', launchMonths, '全部上线时间', filters.launch);
+      setOptions('channelFilter', channels, '全部频道', filters.channel, 'channel');
+      setOptions('primaryFilter', primaries, '全部一级标签', filters.primary, 'primary');
+      setOptions('secondaryFilter', secondaries, '全部二级标签', filters.secondary, 'secondary');
+      setOptions('thirdFilter', thirds, '全部三级标签', filters.third, 'third');
+      setOptions('appFilter', apps, '全部竞品 APP', filters.app, 'app');
+      setOptions('launchFilter', launchMonths, '全部上线时间', filters.launch, 'launch');
     }
 
     function renderExplorer() {
       populateFilterSelects();
       const q = filters.search.trim().toLowerCase();
 
-      const filtered = records.filter(r => {
-        if (filters.channel !== 'ALL' && (r['频道'] || '').trim() !== filters.channel) return false;
-        if (filters.primary !== 'ALL' && (r['一级标签'] || '').trim() !== filters.primary) return false;
-        if (filters.secondary !== 'ALL' && !parseSecondaryTags(r['二级标签']).includes(filters.secondary)) return false;
-        if (filters.third !== 'ALL' && !parseSecondaryTags(r['三级标签']).includes(filters.third)) return false;
-        if (filters.app !== 'ALL' && (r['APP名称'] || '').trim() !== filters.app) return false;
-        if (filters.launch !== 'ALL' && !(r['上架日期'] || '').trim().startsWith(filters.launch)) return false;
-        if (q) {
-          const hay = [
-            r['短剧剧名'], r['一级标签'], r['二级标签'], r['三级标签'], r['核心设定'],
-            r['可复用的选题价值'], r['差异化亮点'], r['APP名称'],
-            r['核心元素'], r['官方内容标签']
-          ].join(' ').toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
-      });
+      const filtered = records.filter(r => matchRecord(r));
+
+      // 顶部统计条：全库总数 / 当前命中数 / 已启用的筛选条件
+      const activeBits = [];
+      if (filters.channel !== 'ALL') activeBits.push('频道：' + filters.channel);
+      if (filters.primary !== 'ALL') activeBits.push('一级：' + filters.primary);
+      if (filters.secondary !== 'ALL') activeBits.push('二级：' + filters.secondary);
+      if (filters.third !== 'ALL') activeBits.push('三级：' + filters.third);
+      if (filters.app !== 'ALL') activeBits.push('APP：' + filters.app);
+      if (filters.launch !== 'ALL') activeBits.push('上线：' + filters.launch);
+      if (q) activeBits.push('搜索：“' + filters.search.trim() + '”');
+      const sortLabelMap = { research: '最新调研优先', launch: '最新上线优先', heat: '热度最高', play: '播放最高', show: '展现最高' };
+      const statEl = document.getElementById('explorerStat');
+      if (statEl) {
+        statEl.innerHTML =
+          `<span>全库 <b class="text-slate-800 tabular-nums">${records.length}</b> 部</span>` +
+          `<span>当前符合 <b class="text-indigo-600 text-sm tabular-nums">${filtered.length}</b> 部</span>` +
+          `<span class="text-slate-400">排序：${sortLabelMap[filters.sort] || '最新调研优先'}</span>` +
+          (activeBits.length ? `<span class="text-slate-400 truncate" title="${escapeHtml(activeBits.join(' · '))}">条件：${escapeHtml(activeBits.join(' · '))}</span>` : '');
+      }
+      const listCountEl = document.getElementById('dramaListCount');
+      if (listCountEl) listCountEl.textContent = `共 ${filtered.length} 部剧 · 点击查看详情`;
 
       // 排序：默认最新调研优先（调研日期降序，同日按上架日期降序），可切换最新上线/热度/播放/展现
       const dateDesc = (a, b, key) => {
